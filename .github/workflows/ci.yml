@@ -1,0 +1,25 @@
+name: Notes API CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          pythong-version:"3.14"
+      - name: install dependencies
+        run: pip install -r requirements-dev.txt
+      - name : run tests
+        run: pythong -m pytest --cov=app --cov-report=term-missing -v
+      - name: build docker image
+        run: docker build -t notes.api:ci .

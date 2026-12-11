@@ -1,0 +1,10 @@
+.venv/
+--pycache--/
+*.pyc
+.git/
+.pytest_cache/
+.coverage
+tests/
+notes.db
+.env
+
