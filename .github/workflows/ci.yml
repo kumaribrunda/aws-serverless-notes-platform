@@ -20,6 +20,6 @@ jobs:
       - name: install dependencies
         run: pip install -r requirements-dev.txt
       - name : run tests
-        run: pythong -m pytest --cov=app --cov-report=term-missing -v
+        run: python -m pytest --cov=app --cov-report=term-missing -v
       - name: build docker image
         run: docker build -t notes.api:ci .
