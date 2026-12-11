@@ -5,6 +5,7 @@ anyio==4.16.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
+coverage==7.18.0
 detect-installer==0.2.1
 dnspython==2.9.2
 email-validator==2.4.0
@@ -20,6 +21,7 @@ httptools==0.9.0
 httpx==0.29.0
 httpx2==2.18.1
 idna==3.21
+iniconfig==2.3.1
 Jinja2==3.1.6
 markdown-it-py==4.3.0
 MarkupSafe==3.0.4
@@ -32,12 +34,16 @@ opentelemetry-exporter-otlp-proto-http==1.46.1
 opentelemetry-proto==1.46.1
 opentelemetry-sdk==1.46.1
 opentelemetry-semantic-conventions==0.67b1
+packaging==26.4
+pluggy==1.7.0
 protobuf==7.37.0
 pydantic==2.14.4
 pydantic-extra-types==2.11.1
 pydantic-settings==2.16.4
 pydantic_core==2.50.5
 Pygments==2.21.0
+pytest==9.2.0
+pytest-cov==7.1.0
 python-dotenv==1.2.4
 python-multipart==0.0.34
 PyYAML==6.0.4

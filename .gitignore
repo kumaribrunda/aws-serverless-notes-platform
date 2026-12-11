@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 notes.db
 .env
+.coverage
+

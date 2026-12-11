@@ -1,7 +1,12 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 from app.database import get_connection
-
+def get_db():
+    connection = get_connection()
+    try:
+        yield connection
+    finally:
+        connection.close()
 
 app = FastAPI()
 
@@ -15,8 +20,8 @@ def home():
     return {"message": "Hello! My Cloud DevOps project is running."}
 
 @app.post("/notes")
-def create_note(note: Note):
-    connection = get_connection()
+def create_note(note: Note, connection = Depends(get_db)):
+
     cursor = connection.cursor()
 
     cursor.execute(
@@ -27,17 +32,17 @@ def create_note(note: Note):
     connection.commit()
 
     note_id =cursor.lastrowid
-    connection.close()
+    
 
     return{
         "message" : "note created successfully",
         "id": note_id,
-        "note" : note
+        
     }
 
 @app.get("/notes")
-def get_notes():
-    connection = get_connection()
+def get_notes(connection = Depends(get_db)):
+    
 
     cursor = connection.cursor()
 
@@ -45,15 +50,14 @@ def get_notes():
 
     notes = cursor.fetchall()
 
-    connection.close()
 
     return{"notes" :[dict(note) for note in notes]}
 
 
 
 @app.get("/notes/{note_id}")
-def get_note(note_id: int):
-    connection = get_connection()
+def get_note(note_id: int, connection = Depends(get_db)):
+    
     cursor = connection.cursor()
 
     cursor.execute(
@@ -63,7 +67,7 @@ def get_note(note_id: int):
     )
     note = cursor.fetchone()
 
-    connection.close()
+
 
     if note is None:
         raise HTTPException(
@@ -74,8 +78,8 @@ def get_note(note_id: int):
 
 
 @app.delete("/notes/{note_id}")
-def delete_note(note_id: int):
-    connection = get_connection()
+def delete_note(note_id: int, connection = Depends(get_db)):
+
     cursor = connection.cursor()
 
     cursor.execute(
@@ -84,7 +88,7 @@ def delete_note(note_id: int):
     )
     connection.commit()
     rows_deleted = cursor.rowcount
-    connection.close()
+
 
     if rows_deleted ==0 :
         raise HTTPException(
@@ -94,8 +98,8 @@ def delete_note(note_id: int):
     return{"message" : "note deleted successfully"}
 
 @app.put("/notes/{note_id}")
-def update_note(note_id: int, updated_note: Note):
-    connection = get_connection()
+def update_note(note_id: int, updated_note: Note, connection = Depends(get_db)):
+
     cursor = connection.cursor()
     cursor.execute(
         "UPDATE notes SET title= ?, content=? WHERE id=?",
@@ -103,7 +107,7 @@ def update_note(note_id: int, updated_note: Note):
     )
     connection.commit()
     rows_updated = cursor.rowcount
-    connection.close()
+
 
     if rows_updated == 0:
         raise HTTPException(
