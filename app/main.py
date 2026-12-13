@@ -117,3 +117,7 @@ def update_note(note_id: int, updated_note: Note, connection = Depends(get_db)):
     return {
         "message": " note updated successfully",
 }
+
+
+from mangum import Mangum 
+handler = Mangum(app)
