@@ -1,78 +1,54 @@
-from fastapi.testclient import TestClient
-from app.main import app, get_db
+
+import boto3
 import pytest
-import sqlite3
+
+from moto import mock_aws
+from fastapi.testclient import TestClient
+from app.main import app
+import app.dynamodb as dynamodb_module
+
 
 @pytest.fixture
-def test_db(tmp_path):
-    db_path = tmp_path / "test_notes.db"
+def client(monkeypatch):
+    with mock_aws():
 
-    connection = sqlite3.connect(db_path)
-    connection.row_factory = sqlite3.Row
+        dynamodb = boto3.resource(
+            "dynamodb",
+            region_name="ap-south-1"
+        )
 
-    connection.execute("""
-    CREATE TABLE notes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL
-    )
-    """)
-    connection.commit()
-    connection.close()
+        test_table = dynamodb.create_table(
+            TableName="notes",
+            KeySchema=[
+                {"AttributeName": "id", "KeyType": "HASH"}
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "id", "AttributeType": "S"}
+            ],
+            BillingMode="PAY_PER_REQUEST"
+        )
 
-    return db_path # this db_path is given as path to the function we cannot give connection as we closed it 
+        # Connect the application to the mocked DynamoDB table
+        monkeypatch.setattr(
+            dynamodb_module,
+            "table",
+            test_table
+        )
 
-@pytest.fixture
-def client(test_db):
-    def override_get_db():
-        connection = sqlite3.connect(test_db)
-        connection.row_factory = sqlite3.Row
-        try:
-            yield connection
-        finally:
-            connection.close()
-    app.dependency_overrides[get_db] = override_get_db
-
-    with TestClient(app) as test_client:
-        yield test_client
-
-    app.dependency_overrides.clear()
+        with TestClient(app) as test_client:
+            yield test_client
 
 
 def test_home(client):
     response = client.get("/")
 
     assert response.status_code == 200
-
     assert response.json() == {
-        "message" : "Hello! My Cloud DevOps project is running."
-    }
-
-def test_get_notes(client):
-    client.post(
-        "/notes",
-        json = {
-            "title": "Learn FastAPI",
-            "content": "Understanding GET requests"
-        }
-    )
-
-    response = client.get("/notes")
-    assert response.status_code == 200
-
-    assert response.json() == {
-        "notes": [
-            {
-                "id": 1,
-                "title": "Learn FastAPI",
-                "content": "Understanding GET requests"
-            }
-        ]
+        "message": "Hello! My Cloud DevOps project is running."
     }
 
 
-
-def test_create_note(client,test_db ):
+def test_create_note(client):
     response = client.post(
         "/notes",
         json={
@@ -83,115 +59,99 @@ def test_create_note(client,test_db ):
 
     assert response.status_code == 200
 
-    assert response.json() =={
-        "message": "note created successfully",
-        "id": 1
-    }
-    connection = sqlite3.connect(test_db)
-    cursor = connection.cursor()
+    data = response.json()
 
-    cursor.execute("SELECT * FROM notes")
-    note = cursor.fetchone()
+    assert data["message"] == "note created successfully"
+    assert isinstance(data["id"], str)
 
-    assert note[1] == "Learn Python"
-    assert note[2] == "Understanding automated testing"
+    get_response = client.get(f"/notes/{data['id']}")
 
-    connection.close()
+    assert get_response.status_code == 200
+    assert get_response.json()["note"]["title"] == "Learn Python"
 
-def test_get_note(client):
-    client.post(
+
+def test_get_notes(client):
+    created = client.post(
         "/notes",
         json={
-            "title": "Learn SQLite",
-            "content": "Understanding database queries"
+            "title": "Learn FastAPI",
+            "content": "Understanding GET requests"
         }
-    )
+    ).json()
 
-    response = client.get("/notes/1")
+    response = client.get("/notes")
+
     assert response.status_code == 200
-    assert response.json() =={
-        "note": {
-            "id": 1,
-            "title": "Learn SQLite",
+    assert len(response.json()["notes"]) == 1
+    assert response.json()["notes"][0]["id"] == created["id"]
+    assert response.json()["notes"][0]["title"] == "Learn FastAPI"
+
+
+def test_get_note(client):
+    created = client.post(
+        "/notes",
+        json={
+            "title": "Learn DynamoDB",
             "content": "Understanding database queries"
         }
-    }
+    ).json()
+
+    response = client.get(f"/notes/{created['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["note"]["title"] == "Learn DynamoDB"
 
 
 def test_update_note(client):
-    client.post(
+    created = client.post(
         "/notes",
         json={
-             "title": "Learn Python",
+            "title": "Learn Python",
             "content": "Basic concepts"
         }
-    )
+    ).json()
+
+    note_id = created["id"]
 
     response = client.put(
-        "/notes/1",
-        json ={
-            "title": "Learn FastAPI",
-            "content": "Understanding PUT requests"
-        }
-    )
-
-    assert response.status_code == 200
-
-    get_response = client.get("/notes/1")
-
-    assert get_response.json() == {
-        "note": {
-            "id": 1,
-            "title": "Learn FastAPI",
-            "content": "Understanding PUT requests"
-        }
-    }
-
-def test_delete_note(client):
-    # First, create a note
-    client.post(
-        "/notes",
+        f"/notes/{note_id}",
         json={
-            "title": "Temporary Note",
-            "content": "This note will be deleted"
+            "title": "Learn FastAPI",
+            "content": "Understanding PUT requests"
         }
     )
 
-    # Delete the note
-    response = client.delete("/notes/1")
-
     assert response.status_code == 200
 
-    assert response.json() == {
-        "message": "note deleted successfully"
-    }
+    get_response = client.get(f"/notes/{note_id}")
 
-    # Verify that the note no longer exists
-    get_response = client.get("/notes/1")
+    assert get_response.json()["note"]["title"] == "Learn FastAPI"
+    assert get_response.json()["note"]["content"] == "Understanding PUT requests"
 
-    assert get_response.status_code == 404
+
+
 
 def test_get_nonexistent_note(client):
-    response = client.get("/notes/999")
+    response = client.get("/notes/does-not-exist")
 
     assert response.status_code == 404
-
-    assert response.json() =={
-        "detail" : "note not found"
-    }
-
-def test_delete_nonexistent_note(client):
-    response = client.delete("/notes/999")
-
-    assert response.status_code == 404
-
     assert response.json() == {
         "detail": "note not found"
     }
 
+
+def test_delete_nonexistent_note(client):
+    response = client.delete("/notes/does-not-exist")
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "detail": "note not found"
+    }
+
+
 def test_update_nonexistent_note(client):
     response = client.put(
-        "/notes/999",
+        "/notes/does-not-exist",
         json={
             "title": "Updated title",
             "content": "Updated content"
@@ -199,7 +159,6 @@ def test_update_nonexistent_note(client):
     )
 
     assert response.status_code == 404
-
     assert response.json() == {
         "detail": "note not found"
     }

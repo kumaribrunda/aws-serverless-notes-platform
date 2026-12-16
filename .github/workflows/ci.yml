@@ -22,8 +22,7 @@ jobs:
       - name: install dependencies
         run: pip install -r requirements-dev.txt
       - name: run tests
-        run: python -m pytest --cov=app --cov-report=term-missing --cov-report=xml -v
-
+        run: python -m pytest --cov=app --cov-report=term-missing --cov-report=xml -v -o addopts =""
       - name: upload coverage report
         uses: actions/upload-artifact@v4
         with:

@@ -1,12 +1,14 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from app.database import get_connection
-def get_db():
-    connection = get_connection()
-    try:
-        yield connection
-    finally:
-        connection.close()
+from uuid import uuid4
+
+from app.dynamodb import (
+    create_note as db_create_note,
+    get_note as db_get_note,
+    get_all_notes,
+    update_note as db_update_note,
+    delete_note as db_delete_note
+)
 
 app = FastAPI()
 
@@ -14,110 +16,70 @@ class Note(BaseModel):
     title: str
     content: str
 
-
 @app.get("/")
 def home():
     return {"message": "Hello! My Cloud DevOps project is running."}
 
 @app.post("/notes")
-def create_note(note: Note, connection = Depends(get_db)):
+def create_note(note: Note):
+    note_id = str(uuid4())
 
-    cursor = connection.cursor()
-
-    cursor.execute(
-        "INSERT INTO notes(title,content) VALUES (?,?)",
-        (note.title, note.content)
-
-    )
-    connection.commit()
-
-    note_id =cursor.lastrowid
-    
+    new_note = {
+        "id": note_id,
+        "title": note.title,
+        "content": note.content
+    }
+    db_create_note(new_note)
 
     return{
-        "message" : "note created successfully",
-        "id": note_id,
-        
+        "message": "note created successfully",
+        "id": note_id
     }
 
 @app.get("/notes")
-def get_notes(connection = Depends(get_db)):
-    
-
-    cursor = connection.cursor()
-
-    cursor.execute("SELECT * FROM notes")
-
-    notes = cursor.fetchall()
-
-
-    return{"notes" :[dict(note) for note in notes]}
-
-
+def get_notes():
+    notes = get_all_notes()
+    return {"notes": notes}
 
 @app.get("/notes/{note_id}")
-def get_note(note_id: int, connection = Depends(get_db)):
-    
-    cursor = connection.cursor()
-
-    cursor.execute(
-        "SELECT * FROM notes WHERE id = ?",
-        (note_id,)
-
-    )
-    note = cursor.fetchone()
-
-
+def get_note(note_id: str):
+    note = db_get_note(note_id)
 
     if note is None:
-        raise HTTPException(
-            status_code=404,
-            detail="note not found"
-        )
-    return {"note" : dict(note)}
+        raise HTTPException(status_code=404, detail="note not found")
+    return {"note": note}
+
+@app.put("/notes/{note_id}")
+def update_note(note_id: str, updated_note: Note):
+    existing_note = db_get_note(note_id)
+
+    if existing_note is None:
+        raise HTTPException(status_code=404, detail="note not found")
+
+    updated = db_update_note(
+        note_id,
+        updated_note.title,
+        updated_note.content
+    )
+
+    return {
+        "message": "note updated successfully",
+        "note": updated
+    }
 
 
 @app.delete("/notes/{note_id}")
-def delete_note(note_id: int, connection = Depends(get_db)):
+def delete_note(note_id: str):
+    existing_note = db_get_note(note_id)
 
-    cursor = connection.cursor()
+    if existing_note is None:
+        raise HTTPException(status_code=404, detail="note not found")
 
-    cursor.execute(
-        "DELETE FROM notes WHERE id= ?",
-        (note_id,)
-    )
-    connection.commit()
-    rows_deleted = cursor.rowcount
+    db_delete_note(note_id)
 
-
-    if rows_deleted ==0 :
-        raise HTTPException(
-                status_code=404,
-                detail="note not found"
-            )
-    return{"message" : "note deleted successfully"}
-
-@app.put("/notes/{note_id}")
-def update_note(note_id: int, updated_note: Note, connection = Depends(get_db)):
-
-    cursor = connection.cursor()
-    cursor.execute(
-        "UPDATE notes SET title= ?, content=? WHERE id=?",
-        (updated_note.title, updated_note.content, note_id)
-    )
-    connection.commit()
-    rows_updated = cursor.rowcount
+    return {"message": "note deleted successfully"}
 
 
-    if rows_updated == 0:
-        raise HTTPException(
-                status_code=404,
-                detail="note not found"
-            )
-    return {
-        "message": " note updated successfully",
-}
+from mangum import Mangum
 
-
-from mangum import Mangum 
 handler = Mangum(app)
